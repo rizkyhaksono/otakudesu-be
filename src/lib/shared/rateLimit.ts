@@ -86,10 +86,15 @@ export function isInternalRequest(request: Request, token = process.env.INTERNAL
 }
 
 /**
- * Derive a client key. Behind nginx the real address arrives in
- * `x-forwarded-for`; the first entry is the client.
+ * Derive a client key. Production traffic is Cloudflare -> NPM -> here.
+ * Cloudflare always overwrites `cf-connecting-ip`, so a client cannot forge
+ * it; the first `x-forwarded-for` entry is client-controlled and is only a
+ * fallback for local/non-Cloudflare setups. Requires the service port not to
+ * be reachable directly from the internet, or the header could be forged.
  */
 export function clientKey(request: Request): string {
+  const cf = request.headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
