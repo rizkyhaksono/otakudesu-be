@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { extractVideo } from "@/lib/anime/directVideo";
+import { titleScore } from "@/lib/anime/sources/types";
 import { fixture } from "../helpers";
 
 describe("extractVideo", () => {
@@ -31,5 +32,21 @@ describe("extractVideo", () => {
 
   test("returns null without a video", () => {
     expect(extractVideo("<html><iframe src=x></iframe></html>")).toBeNull();
+  });
+});
+
+describe("titleScore", () => {
+  test("matches season spellings", () => {
+    expect(titleScore("Koori no Jouheki Season 2", "Koori no Jouheki 2nd Season Sub Indo")).toBe(1);
+    expect(titleScore("Sousou no Frieren Season 1", "Sousou no Frieren")).toBe(1);
+  });
+
+  test("different seasons never match", () => {
+    expect(titleScore("Sousou no Frieren", "Sousou no Frieren 2nd Season")).toBe(0);
+    expect(titleScore("Kimetsu no Yaiba", "Kimetsu no Yaiba S3")).toBe(0);
+  });
+
+  test("unrelated titles score low", () => {
+    expect(titleScore("One Piece", "One Punch Man")).toBeLessThan(0.6);
   });
 });

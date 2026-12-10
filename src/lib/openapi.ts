@@ -95,6 +95,16 @@ const OPERATIONS: Op[] = [
     params: [{ name: "title", in: "query", required: true, description: "Anime title to match" }],
   },
 
+  {
+    path: "/api/v1/anime/sources",
+    summary: "Extra playable servers for one episode from other anime sites (direct video or embeddable iframe)",
+    tag: "Anime",
+    params: [
+      { name: "title", in: "query", required: true, description: "Anime title to match" },
+      { name: "episode", in: "query", required: true, description: "Episode number" },
+    ],
+  },
+
   { path: "/api/v1/comic/home", summary: "Weekly and daily ranking plus latest comic updates", tag: "Comic" },
   {
     path: "/api/v1/comic/browse",
@@ -240,6 +250,8 @@ const OPERATIONS: Op[] = [
     params: [
       { name: "q", in: "query", description: "Only items about this title, e.g. an anime name" },
       { name: "limit", in: "query", description: "Maximum items to return" },
+      { name: "page", in: "query", description: "Page number; switches to { items, page, per_page, total, has_next }, newest first" },
+      { name: "per_page", in: "query", description: "Items per page with `page` (default 20, max 50)" },
     ],
   },
   {
