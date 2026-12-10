@@ -140,7 +140,13 @@ export function animeThemes(title: string): Promise<AnimeThemeSet | null> {
   const cached = cache.get(key);
   if (cached && now - cached.at < TTL_MS) return cached.value;
 
-  const value = buildThemeSet(title).catch(() => null);
+  // Upstream failures (AnimeThemes is down or slow) reject with a 5xx instead
+  // of resolving to "no themes": a 404 would let the site cache an empty music
+  // page, a 502 keeps the last good one. Failures are not cached.
+  const value = buildThemeSet(title).catch((error) => {
+    cache.delete(key);
+    throw error;
+  });
   cache.set(key, { at: now, value });
   return value;
 }
