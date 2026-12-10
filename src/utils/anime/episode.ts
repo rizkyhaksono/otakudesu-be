@@ -2,6 +2,7 @@ import episodes from "./episodes";
 import scrapeEpisode from "@/lib/anime/scrapeEpisode";
 import { assertSlug, getAnimeBaseUrl } from "@/lib/shared/env";
 import { fetchHtml } from "@/lib/shared/http";
+import { inspectMirror } from "@/lib/anime/directVideo";
 
 const episode = async ({
   episodeSlug,
@@ -37,7 +38,12 @@ const episode = async ({
   if (!slug) return undefined;
 
   const html = await fetchHtml(`${baseUrl}/episode/${slug}`, { revalidate: 600 });
-  return scrapeEpisode(html, baseUrl);
+  const data = scrapeEpisode(html, baseUrl);
+  if (!data) return undefined;
+  // The default server is usually a desustream page that refuses iframes on
+  // other sites; its direct MP4 plays in our own player instead.
+  const stream_video = data.stream_url ? (await inspectMirror(data.stream_url)).video : null;
+  return { ...data, stream_video };
 };
 
 export default episode;
