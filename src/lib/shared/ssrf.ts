@@ -119,5 +119,33 @@ export async function assertPublicUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
+const MAX_REDIRECTS = 5;
+
+/**
+ * `fetch` for URLs that did not come from a hard-coded upstream base. Redirects
+ * are followed by hand so every hop passes `assertPublicUrl`: with
+ * `redirect: "follow"` a public host could 302 us onto the private network.
+ * The returned response's `url` is the final hop, as with a followed fetch.
+ *
+ * shortcut: every hop re-sends `init` unchanged (fine for our GET-only callers); switch
+ * 303 and POST 301/302 to GET without a body if a POST caller ever uses this.
+ * shortcut: DNS is resolved again by fetch after the check, so a rebinding host can still
+ * slip through; pin the connection to the checked address if that becomes a concern.
+ */
+export async function safeFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+  let url = await assertPublicUrl(String(input));
+  for (let hop = 0; ; hop++) {
+    const response = await fetch(url, { ...init, redirect: "manual" });
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status > 399 || !location) {
+      if (!response.url) Object.defineProperty(response, "url", { value: url.toString() });
+      return response;
+    }
+    await response.body?.cancel();
+    if (hop >= MAX_REDIRECTS) throw new ValidationError("Too many redirects");
+    url = await assertPublicUrl(new URL(location, url).toString());
+  }
+}
+
 /** Exposed for tests. */
 export const __internal = { isBlockedV4, isBlockedV6 };

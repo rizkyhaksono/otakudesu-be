@@ -1,6 +1,6 @@
 import { getRadioIndex } from "@/lib/radio/browser";
 import { isManifest } from "@/lib/tv/hlsProxy";
-import { assertPublicUrl } from "@/lib/shared/ssrf";
+import { assertPublicUrl, safeFetch } from "@/lib/shared/ssrf";
 import { toErrorResponse } from "@/lib/shared/apiHandler";
 import { NotFoundError, UpstreamError } from "@/lib/shared/errors";
 import { parse } from "@/lib/shared/validate";
@@ -62,13 +62,12 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 
     const target = await assertPublicUrl(station.stream);
 
-    const upstream = await fetch(target.toString(), {
+    const upstream = await safeFetch(target.toString(), {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; natee-radio/1.0)",
         Accept: "*/*",
         ...(request.headers.get("range") ? { Range: request.headers.get("range")! } : {}),
       },
-      redirect: "follow",
       cache: "no-store",
       // No overall timeout: this is a continuous stream, not a document.
       signal: AbortSignal.timeout(20_000),

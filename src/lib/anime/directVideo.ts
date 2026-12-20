@@ -1,4 +1,4 @@
-import { assertPublicUrl } from "@/lib/shared/ssrf";
+import { safeFetch } from "@/lib/shared/ssrf";
 
 export type DirectVideo = { url: string; type: "mp4" | "hls" };
 
@@ -45,10 +45,8 @@ export async function inspectMirror(
   target: string,
 ): Promise<{ embeddable: boolean; video: DirectVideo | null }> {
   try {
-    await assertPublicUrl(target);
-    const response = await fetch(target, {
+    const response = await safeFetch(target, {
       headers: { "User-Agent": UA, Accept: "text/html,*/*" },
-      redirect: "follow",
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });

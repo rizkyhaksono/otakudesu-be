@@ -1,6 +1,6 @@
 import { getIndex } from "@/lib/tv/iptv";
 import { isManifest, resolveSignedTarget, rewriteManifest } from "@/lib/tv/hlsProxy";
-import { assertPublicUrl } from "@/lib/shared/ssrf";
+import { assertPublicUrl, safeFetch } from "@/lib/shared/ssrf";
 import { toErrorResponse } from "@/lib/shared/apiHandler";
 import { NotFoundError, UpstreamError } from "@/lib/shared/errors";
 import { channelIdSchema, parse } from "@/lib/shared/validate";
@@ -56,9 +56,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     const range = request.headers.get("range");
     if (range) upstreamHeaders.Range = range;
 
-    const upstream = await fetch(target.toString(), {
+    const upstream = await safeFetch(target.toString(), {
       headers: upstreamHeaders,
-      redirect: "follow",
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });

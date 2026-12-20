@@ -102,6 +102,8 @@ src/lib/shared/…            http · env · errors · sanitize · validate · r
 - **The HLS and radio proxies are the SSRF-sensitive routes.** Neither ever accepts a
   caller-supplied URL: they take a channel or station id, or a URL this server HMAC-signed itself
   while rewriting a manifest. `assertPublicUrl` re-resolves the host and rejects private ranges.
+  Fetch any URL that comes from upstream data with `safeFetch` (or `publicOnly: true` on the
+  `http.ts` helpers), never plain `fetch` with `redirect: "follow"`: it re-checks every redirect hop.
   Do not relax either layer.
 
 ## Backwards compatibility

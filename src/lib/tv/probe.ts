@@ -1,4 +1,5 @@
 import type { TvStream } from "@/types/tv";
+import { safeFetch } from "@/lib/shared/ssrf";
 
 /**
  * Liveness check that follows a stream far enough to know it plays.
@@ -26,7 +27,7 @@ export function firstMediaUri(playlist: string, baseUrl: string): string | null 
   return null;
 }
 
-export async function probeStream(stream: TvStream, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function probeStream(stream: TvStream, fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = safeFetch): Promise<boolean> {
   const headers: Record<string, string> = {
     "User-Agent":
       stream.user_agent ??
@@ -36,7 +37,7 @@ export async function probeStream(stream: TvStream, fetchImpl: typeof fetch = fe
   if (stream.referrer) headers.Referer = stream.referrer;
 
   const get = (url: string) =>
-    fetchImpl(url, { headers, redirect: "follow", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    fetchImpl(url, { headers, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
 
   try {
     let url = stream.url;

@@ -1,4 +1,5 @@
 import { NotFoundError, UpstreamError } from "@/lib/shared/errors";
+import { safeFetch } from "@/lib/shared/ssrf";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_UA =
@@ -15,6 +16,8 @@ export type FetchOptions = {
   /** Defaults to GET. A body only makes sense with POST/PUT. */
   method?: "GET" | "POST" | "PUT";
   body?: BodyInit | Uint8Array;
+  /** The URL came from upstream data, not our config: every redirect hop must stay public. */
+  publicOnly?: boolean;
 };
 
 type CacheEntry = { body: Uint8Array; status: number; contentType: string; expiresAt: number };
@@ -108,6 +111,7 @@ async function send(url: string, options: FetchOptions): Promise<Response> {
     signal,
     method,
     body,
+    publicOnly,
   } = options;
 
   const init: RequestInit = {
@@ -132,7 +136,7 @@ async function send(url: string, options: FetchOptions): Promise<Response> {
     const composed = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
     try {
-      const response = await fetch(url, { ...init, signal: composed });
+      const response = await (publicOnly ? safeFetch : fetch)(url, { ...init, signal: composed });
 
       // 5xx is worth another attempt; 4xx is not.
       if (response.status >= 500 && attempt < retries) {

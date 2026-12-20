@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { assertPublicUrl, __internal } from "@/lib/shared/ssrf";
+import { afterEach, describe, expect, test } from "bun:test";
+import { assertPublicUrl, safeFetch, __internal } from "@/lib/shared/ssrf";
 
 const { isBlockedV4, isBlockedV6 } = __internal;
 
@@ -53,5 +53,48 @@ describe("assertPublicUrl", () => {
 
   test("rejects malformed input", async () => {
     await expect(assertPublicUrl("not a url")).rejects.toThrow();
+  });
+});
+
+describe("safeFetch", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  /** Fake upstream keyed by URL; records every URL actually requested. */
+  function upstream(routes: Record<string, Response>) {
+    const seen: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seen.push(url);
+      return routes[url] ?? new Response("missing", { status: 404 });
+    }) as unknown as typeof fetch;
+    return seen;
+  }
+
+  const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+
+  test("refuses a redirect onto a private address without requesting it", async () => {
+    const seen = upstream({
+      "http://8.8.8.8/seg.ts": redirect("http://169.254.169.254/latest/meta-data/"),
+    });
+    await expect(safeFetch("http://8.8.8.8/seg.ts")).rejects.toThrow();
+    expect(seen).toEqual(["http://8.8.8.8/seg.ts"]);
+  });
+
+  test("follows public redirects and reports the final url", async () => {
+    upstream({
+      "http://8.8.8.8/a.m3u8": redirect("http://1.1.1.1/b.m3u8"),
+      "http://1.1.1.1/b.m3u8": new Response("#EXTM3U", { status: 200 }),
+    });
+    const response = await safeFetch("http://8.8.8.8/a.m3u8");
+    expect(await response.text()).toBe("#EXTM3U");
+    expect(response.url).toBe("http://1.1.1.1/b.m3u8");
+  });
+
+  test("stops a redirect loop", async () => {
+    upstream({ "http://8.8.8.8/loop": redirect("/loop") });
+    await expect(safeFetch("http://8.8.8.8/loop")).rejects.toThrow("Too many redirects");
   });
 });

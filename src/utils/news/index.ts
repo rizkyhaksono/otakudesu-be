@@ -87,7 +87,7 @@ export const newsArticle = async (id: string): Promise<NewsArticle> => {
   if (!item) throw new NotFoundError("Article not found");
 
   const target = await assertPublicUrl(item.link);
-  const html = await fetchHtml(target.toString(), { revalidate: 86_400 });
+  const html = await fetchHtml(target.toString(), { revalidate: 86_400, publicOnly: true });
 
   return { ...item, ...parseArticle(html), source: SOURCE };
 };
