@@ -1,5 +1,6 @@
 import { getTraceMoeUrl } from "@/lib/shared/env";
 import { fetchJson, fetchRaw } from "@/lib/shared/http";
+import { assertPublicUrl } from "@/lib/shared/ssrf";
 import { num, text } from "@/lib/shared/sanitize";
 import { ValidationError } from "@/lib/shared/errors";
 import type { SceneMatch, SceneSearchResult } from "@/types/tools";
@@ -77,6 +78,14 @@ export const identifyByUrl = async (imageUrl: string): Promise<SceneSearchResult
   }
   if (target.protocol !== "https:" && target.protocol !== "http:") {
     throw new ValidationError("Image URL must be http or https");
+  }
+
+  // trace.moe fetches this URL. Reject private and link-local targets so the
+  // lookup cannot be pointed at an internal address.
+  try {
+    await assertPublicUrl(target.toString());
+  } catch {
+    throw new ValidationError("Image URL is not allowed");
   }
 
   const search = new URL(`${getTraceMoeUrl()}/search`);
