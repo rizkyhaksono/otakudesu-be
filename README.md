@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/rizkyhaksono/otakudesu-be/actions/workflows/ci.yml/badge.svg)](https://github.com/rizkyhaksono/otakudesu-be/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Bun](https://img.shields.io/badge/runtime-bun%201.3-black)](https://bun.sh)
-[![Hono](https://img.shields.io/badge/hono-4-black)](https://hono.dev)
+[![Bun](https://img.shields.io/badge/runtime-bun%201.5-black)](https://bun.sh)
+[![Hono](https://img.shields.io/badge/hono-5-black)](https://hono.dev)
 
 One read-only public API for **anime**, **comics**, **movies & series**, and **Indonesian live TV**.
 
