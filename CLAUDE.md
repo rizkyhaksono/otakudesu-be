@@ -58,12 +58,14 @@ src/lib/shared/…            http · env · errors · sanitize · validate · r
 
 ### Domain specifics
 
-- **Comic** is Komiku, scraped with cheerio (`src/lib/comic/komiku.ts`). Pages come from
-  `komiku.org`; catalogue, genre and search listings are htmx fragments from `api.komiku.org`
-  (`COMIC_LIST_URL`), ten per page with no total. The API addresses chapters by `chapter_number`;
-  the reader resolves that to Komiku's chapter slug through the detail page's chapter list, and
-  takes `prev`/`next` from the same list. No novels — those endpoints return empty lists. Kiryuu
-  was dropped: `kiryuuid.net` and its new domain sit behind a Cloudflare managed challenge.
+- **Comic** is Komiku (`src/lib/comic/komiku.ts`), a SvelteKit site: every page's data is read from
+  its `__data.json` twin on `komiku.to`, never from the HTML. Redirects and missing pages arrive as
+  HTTP 200, so always go through `komikuPage` (`src/utils/comic/page.ts`), which also follows
+  Komiku's slug renames. A detail page lists only the newest 60 chapters; the rest come from
+  `/api/comics/<slug>/chapters`. The API addresses chapters by `chapter_number`; the reader resolves
+  that to Komiku's chapter slug through the chapter list, and takes `prev`/`next` from the same
+  list. No novels — those endpoints return empty lists. Kiryuu was dropped: `kiryuuid.net` and its
+  new domain sit behind a Cloudflare managed challenge.
 - **Movie** uses TMDB for metadata, trailers and the official services in Indonesia (`watch`),
   plus a registry of embed providers keyed by TMDB id (`src/lib/movie/providers.ts`) — pure URL
   construction, no scraping. The site shows only `watch` and the trailer, not the embeds. idlix was

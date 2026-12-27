@@ -1,12 +1,7 @@
-import { getComicBaseUrl } from "@/lib/shared/env";
-import { fetchHtml } from "@/lib/shared/http";
 import { parseHome } from "@/lib/comic/komiku";
+import komikuPage from "./page";
 import type { ComicHome } from "@/types/comic";
 
-const comicHome = async (): Promise<ComicHome> => {
-  const baseUrl = getComicBaseUrl();
-  const html = await fetchHtml(`${baseUrl}/`, { revalidate: 300 });
-  return parseHome(html, baseUrl);
-};
+const comicHome = async (): Promise<ComicHome> => parseHome(await komikuPage("", 300));
 
 export default comicHome;

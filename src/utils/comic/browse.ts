@@ -1,59 +1,50 @@
-import { getComicListUrl } from "@/lib/shared/env";
-import { fetchHtml } from "@/lib/shared/http";
-import { parseList } from "@/lib/comic/komiku";
+import { parseGenres, parseListing } from "@/lib/comic/komiku";
 import comicGenres from "./genres";
+import komikuPage from "./page";
 import type { ComicBrowse } from "@/types/comic";
 
-/**
- * The upstream catalogue, filterable by genre and type and searchable. Komiku
- * serves listings as htmx fragments from a separate host (`api.komiku.org`),
- * ten titles per page, with no total count.
- */
+/** The upstream catalogue, filterable by genre and type and searchable. */
 export type BrowseOptions = {
   page?: number;
-  genre?: string;
+  /** A title matches when it has any of these. */
+  genres?: string[];
   search?: string;
   /** Manga · Manhwa · Manhua. */
   type?: string;
   sort?: string;
 };
 
-const PAGE_SIZE = 10;
-
-// `meta_value_num` is the view counter; the site's own form only offers update order.
-const ORDER_BY: Record<string, string> = { latest: "modified", popular: "meta_value_num" };
-
 const comicBrowse = async (options: BrowseOptions = {}): Promise<ComicBrowse> => {
   const page = options.page && options.page > 1 ? options.page : 1;
-  const pagePath = page > 1 ? `page/${page}/` : "";
+  // Sort and page are path segments upstream; the query forms redirect here.
+  const pagePath = page > 1 ? `/page/${page}` : "";
 
-  let url: URL;
+  const query = new URLSearchParams();
+  let path: string;
   if (options.search) {
-    url = new URL(`${getComicListUrl()}/${pagePath}`);
-    url.searchParams.set("post_type", "manga");
-    url.searchParams.set("s", options.search);
+    path = `/search${pagePath}`;
+    query.set("q", options.search);
   } else {
-    url = new URL(`${getComicListUrl()}/manga/${pagePath}`);
-    url.searchParams.set("orderby", ORDER_BY[options.sort ?? "latest"] ?? ORDER_BY.latest);
-    if (options.type) url.searchParams.set("tipe", options.type.toLowerCase());
-    if (options.genre) url.searchParams.set("genre", options.genre);
+    path = `/pustaka${options.sort === "popular" ? "/popular" : ""}${pagePath}`;
+    if (options.genres?.length) query.set("genre", options.genres.join(","));
+    if (options.type) query.set("tipe", options.type.toLowerCase());
   }
 
-  const [html, genres] = await Promise.all([
-    fetchHtml(url.toString(), { revalidate: options.search ? 300 : 1800 }),
-    comicGenres(),
+  const [data, searchGenres] = await Promise.all([
+    komikuPage(path, options.search ? 300 : 1800, query.toString()),
+    // Only catalogue pages carry the genre list.
+    options.search ? comicGenres() : null,
   ]);
-  const { comics, hasNext } = parseList(html, getComicListUrl(), PAGE_SIZE);
+  const { comics, total, perPage } = parseListing(data);
 
   return {
     pagination: {
       current_page: page,
-      // No total upstream: expose one page of look-ahead.
-      last_page: hasNext ? page + 1 : page,
-      per_page: PAGE_SIZE,
-      total: (page - 1) * PAGE_SIZE + comics.length,
+      last_page: Math.max(1, Math.ceil(total / perPage)),
+      per_page: perPage,
+      total,
     },
-    genres,
+    genres: searchGenres ?? parseGenres(data),
     comics,
   };
 };

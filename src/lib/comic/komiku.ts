@@ -1,6 +1,3 @@
-import { load, type Cheerio, type CheerioAPI } from "cheerio";
-// Type-only: cheerio's own declarations are built on domhandler's node types.
-import type { AnyNode } from "domhandler";
 import { num, text, url } from "@/lib/shared/sanitize";
 import type {
   ComicChapter,
@@ -12,296 +9,239 @@ import type {
 } from "@/types/comic";
 
 /**
- * Pure parsers for Komiku (komiku.org). HTML in, API shape out — no fetch, no
- * env. Every function takes `baseUrl` so relative links resolve against the
- * configured origin and the fixtures in `tests/fixtures` stay meaningful.
+ * Pure mappers for Komiku (komiku.to). Upstream JSON in, API shape out — no
+ * fetch, no env.
  *
- * Komiku is a WordPress theme. Its own listing pages (`/pustaka/`, search) are
- * shells that pull bare HTML fragments from `api.komiku.org` over htmx; the
- * fragment parser below reads those directly.
+ * Komiku is a SvelteKit site: every page has a `__data.json` twin holding the
+ * data the page renders. Reading that instead of the HTML means a restyle does
+ * not break us.
  */
 
-const TYPES = ["Manga", "Manhwa", "Manhua"] as const;
-const FLAG_TYPES: Record<string, string> = { jp: "Manga", kr: "Manhwa", cn: "Manhua" };
+type RawTerm = { name?: unknown; slug?: unknown };
+type RawChapter = { number?: unknown; slug?: unknown; published_at?: unknown };
+type RawComic = {
+  slug?: unknown;
+  title?: unknown;
+  synopsis?: unknown;
+  thumbnail?: { variants?: Record<string, unknown> } | null;
+  type?: RawTerm | null;
+  status?: RawTerm | null;
+  genres?: RawTerm[];
+  stats?: { views_total?: unknown } | null;
+  latest_chapter?: RawChapter | null;
+  first_chapter?: RawChapter | null;
+};
+type RawListing = {
+  items?: RawComic[];
+  total?: unknown;
+  per_page?: unknown;
+  filters?: { genres?: RawTerm[] };
+};
 
-/** Resolve a possibly relative href and run it through the URL allowlist. */
-function absolute(href: string | undefined, baseUrl: string): string | null {
-  if (!href) return null;
-  try {
-    return url(new URL(href, `${baseUrl}/`).toString());
-  } catch {
-    return null;
-  }
-}
+/** The page data we read, across all page types. Every field may be missing. */
+export type KomikuData = {
+  home?: { blocks?: Record<string, { tabs?: { more?: unknown; items?: RawComic[] }[] }> };
+  /** Catalogue pages. */
+  listing?: RawListing;
+  /** The search page. */
+  result?: RawListing | null;
+  comic?: RawComic;
+  /** Only the newest 60; `chapterTotal` says how many exist. */
+  chapters?: RawChapter[];
+  chapterTotal?: number;
+  pages?: { pages?: { src?: unknown }[] } | null;
+};
 
-/** `/manga/<slug>/` → `<slug>`. */
-export function mangaSlug(href: string | undefined): string | null {
-  const match = href?.match(/\/manga\/([a-zA-Z0-9][a-zA-Z0-9_-]*)\/?/);
-  return match?.[1] ?? null;
-}
-
-/** `/black-clover-chapter-392/` → `black-clover-chapter-392`. */
-function chapterSlug(href: string | undefined): string | null {
-  if (!href) return null;
-  try {
-    const segment = new URL(href, "https://x/").pathname.split("/").filter(Boolean).pop();
-    return segment && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(segment) ? segment : null;
-  } catch {
-    return null;
-  }
-}
+export type KomikuPage = { data?: KomikuData; redirect?: string; status?: number };
 
 /**
- * "Chapter 79.2" and "Chapter 01.1" carry the number in the label. When the
- * label has none ("Oneshot"), the slug suffix `-chapter-79-2` still might.
+ * SvelteKit flattens page data into one array where every nested value is an
+ * index into that array, and negative indexes stand for `undefined` and friends.
  */
-export function chapterNumber(label: string | null, slug: string | null): number | null {
-  const fromLabel = label?.match(/chapter\s*(\d+(?:\.\d+)?)/i)?.[1];
-  if (fromLabel) return Number.parseFloat(fromLabel);
-  const fromSlug = slug?.match(/-chapter-(\d+)(?:-(\d+))?$/i);
-  if (fromSlug) return Number.parseFloat(fromSlug[2] ? `${fromSlug[1]}.${fromSlug[2]}` : fromSlug[1]);
-  return null;
+function unflatten(values: unknown[]): unknown {
+  const done = new Map<number, unknown>();
+  const read = (index: unknown): unknown => {
+    if (typeof index !== "number" || index < 0) return undefined;
+    if (done.has(index)) return done.get(index);
+    const value = values[index];
+    if (Array.isArray(value)) {
+      // `["Date", …]` and other tagged types: Komiku sends none that we read.
+      if (typeof value[0] === "string") return undefined;
+      const list: unknown[] = [];
+      done.set(index, list);
+      for (const item of value) list.push(read(item));
+      return list;
+    }
+    if (value && typeof value === "object") {
+      const object: Record<string, unknown> = {};
+      done.set(index, object);
+      for (const [key, item] of Object.entries(value)) {
+        if (key !== "__proto__") object[key] = read(item);
+      }
+      return object;
+    }
+    return value;
+  };
+  return read(0);
 }
 
-/** `01/05/2026` (DD/MM/YYYY) → `2026-05-01`. */
-function isoDate(value: string | null): string | null {
-  const match = value?.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : null;
-}
+/** Unwrap a `__data.json` body. Komiku answers HTTP 200 even for redirects and missing pages. */
+export function parsePage(payload: unknown): KomikuPage {
+  const body = payload as {
+    type?: string;
+    status?: number;
+    location?: string;
+    nodes?: ({ type?: string; data?: unknown[]; error?: { status?: number } } | null)[];
+  } | null;
+  if (body?.type === "redirect") return { status: body.status, redirect: body.location };
 
-function chapterRef(anchor: Cheerio<AnyNode>, released_at: string | null = null): ComicChapterRef | null {
-  if (!anchor.length) return null;
-  const slug = chapterSlug(anchor.attr("href"));
-  // The list fragments prefix the label with "Awal: " / "Terbaru: ".
-  const title = text(anchor.find("span").last().text() || anchor.text());
-  const chapter_number = chapterNumber(title, slug);
-  if (chapter_number === null && !slug) return null;
-  return { title, slug, chapter_number, released_at };
-}
-
-/** Komiku has no explicit type on ranking cards; the flag icon or cover filename carries it. */
-function typeFrom(...hints: (string | undefined)[]): string | null {
-  for (const hint of hints) {
-    if (!hint) continue;
-    const flag = hint.match(/\/(jp|kr|cn)\.png/)?.[1];
-    if (flag) return FLAG_TYPES[flag];
-    const named = TYPES.find((type) => new RegExp(`[-_/ ]${type}[-_ ]`, "i").test(hint));
-    if (named) return named;
+  // Layouts come first; the page itself is the last node.
+  const node = body?.nodes?.filter(isPresent).at(-1);
+  if (node?.type === "data" && Array.isArray(node.data)) {
+    return { data: (unflatten(node.data) ?? {}) as KomikuData };
   }
-  return null;
+  return { status: node?.error?.status ?? 502 };
 }
 
-function summary(fields: Partial<ComicSummary> & { title: string | null; slug: string | null }): ComicSummary | null {
-  if (!fields.title || !fields.slug) return null;
+const SLUG = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+
+function slugOf(value: unknown): string | null {
+  const slug = text(value);
+  return slug && SLUG.test(slug) ? slug : null;
+}
+
+/** `/manga/<slug>` → `<slug>`. */
+export function mangaSlug(href: string | undefined): string | null {
+  return href?.match(/^\/manga\/([a-zA-Z0-9][a-zA-Z0-9_-]*)\/?$/)?.[1] ?? null;
+}
+
+/** Komiku's reader lives at `/<comic slug>-<chapter slug>`, e.g. `/one-piece-chapter-10.5`. */
+function chapterRef(raw: RawChapter | null | undefined, comicSlug: string): ComicChapterRef | null {
+  const chapter_number = num(raw?.number);
+  const slug = text(raw?.slug);
+  if (chapter_number === null || !slug || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(slug)) return null;
   return {
-    poster: null,
-    type: null,
-    status: null,
-    rating: null,
-    release_year: null,
-    views_count: null,
-    synopsis: null,
-    genres: [],
-    latest_chapter: null,
-    ...fields,
+    title: `Chapter ${chapter_number}`,
+    slug: `${comicSlug}-${slug}`,
+    chapter_number,
+    released_at: text(raw?.published_at)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null,
   };
 }
 
-/** `article.ls2`: latest updates, new titles and per-genre rails on the home page. */
-function parseLs2($: CheerioAPI, el: AnyNode, baseUrl: string): ComicSummary | null {
-  const item = $(el);
-  const link = item.find(".ls2j h3 a");
-  const cover = item.find(".ls2v img.lazy");
-  return summary({
-    title: text(link.text()),
-    slug: mangaSlug(link.attr("href")),
-    poster: absolute(cover.attr("data-src") ?? cover.attr("src"), baseUrl),
-    type:
-      text(item.attr("data-tipe")) ??
-      typeFrom(item.find(".ls2v img.flag").attr("src"), cover.attr("alt")),
-    latest_chapter: chapterRef(item.find("a.ls2l")),
-  });
+function genresFrom(terms: RawTerm[] | undefined): ComicGenre[] {
+  return (terms ?? [])
+    .map((term) => {
+      const slug = slugOf(term.slug);
+      const name = text(term.name);
+      return slug && name ? { name, slug, icon: null } : null;
+    })
+    .filter(isPresent);
 }
 
-/** `article.ls4`: the daily / weekly ranking. */
-function parseLs4($: CheerioAPI, el: AnyNode, baseUrl: string): ComicSummary | null {
-  const item = $(el);
-  const link = item.find(".ls4j h4 a");
-  const cover = item.find(".ls4v img");
-  const coverUrl = cover.attr("data-src") ?? cover.attr("src");
-  // "Aksi · 59,227 views"
-  const views = item.find("span.ls4s").text().split("·")[1];
-  return summary({
-    title: text(link.text()),
-    slug: mangaSlug(link.attr("href")),
-    poster: absolute(coverUrl, baseUrl),
-    type: typeFrom(coverUrl),
-    views_count: views ? num(views.replace(/,/g, "")) : null,
-    latest_chapter: chapterRef(item.find("a.ls24")),
-  });
+function summary(raw: RawComic): ComicSummary | null {
+  const title = text(raw.title);
+  const slug = slugOf(raw.slug);
+  if (!title || !slug) return null;
+  return {
+    title,
+    slug,
+    poster: url(Object.values(raw.thumbnail?.variants ?? {})[0]),
+    type: text(raw.type?.name),
+    status: text(raw.status?.name),
+    // Komiku rates out of 5, our clients display out of 10.
+    rating: null,
+    release_year: null,
+    views_count: num(raw.stats?.views_total),
+    synopsis: text(raw.synopsis),
+    genres: genresFrom(raw.genres),
+    latest_chapter: chapterRef(raw.latest_chapter, slug),
+  };
 }
 
-export function parseHome(html: string, baseUrl: string): ComicHome {
-  const $ = load(html);
-  const pick = (selector: string, parse: typeof parseLs2) =>
-    $(selector)
-      .toArray()
-      .map((el) => parse($, el, baseUrl))
-      .filter(isPresent);
+const summaries = (items: RawComic[] | undefined) => (items ?? []).map(summary).filter(isPresent);
+
+export function parseHome(data: KomikuData): ComicHome {
+  const tabs = Object.values(data.home?.blocks ?? {}).flatMap((block) => block.tabs ?? []);
+  // Block ids are random and labels are prose, so go by each tab's "see all" link.
+  const pick = (more: string) => summaries(tabs.find((tab) => tab.more === more)?.items);
 
   return {
-    popular_manga: pick("#rank-mingguan article.ls4", parseLs4),
-    trending_manga: pick("#rank-harian article.ls4", parseLs4),
-    latest_manga: pick("section#Terbaru article.ls2", parseLs2),
+    popular_manga: pick("/pustaka/popular/weekly"),
+    trending_manga: pick("/pustaka/popular/daily"),
+    latest_manga: pick("/pustaka"),
     // Komiku carries no novels.
     popular_novels: [],
     latest_novels: [],
   };
 }
 
-export type ComicListPage = { comics: ComicSummary[]; hasNext: boolean };
+export type ComicListPage = { comics: ComicSummary[]; total: number; perPage: number };
 
-/**
- * `div.bge` fragments from `api.komiku.org` — the catalogue, genre pages and
- * search all share this markup. The catalogue ends with an htmx "load more"
- * span when another page exists; search has none, so a full page stands in.
- */
-export function parseList(html: string, baseUrl: string, pageSize = 10): ComicListPage {
-  const $ = load(html);
-  const comics = $("div.bge")
-    .toArray()
-    .map((el) => {
-      const item = $(el);
-      const link = item.find(".bgei a").first();
-      const chapters = item.find(".kan .new1 a");
-      const synopsis = text(item.find(".kan p").first().text());
-      return summary({
-        title: text(item.find(".kan h3").first().text()),
-        slug: mangaSlug(link.attr("href")),
-        poster: absolute(item.find(".bgei img").first().attr("src"), baseUrl),
-        type: text(item.find(".tpe1_inf b").first().text()),
-        // Search results put "Update 1 tahun lalu." where the synopsis goes.
-        synopsis: synopsis && !/^update\b/i.test(synopsis) ? synopsis : null,
-        latest_chapter: chapterRef(chapters.last()),
-      });
-    })
-    .filter(isPresent);
-
-  const loadMore = $('[hx-trigger="revealed"][hx-get]').length > 0;
-  return { comics, hasNext: loadMore || comics.length >= pageSize };
-}
-
-/** The genre `<select>` on the home page: `Action (4.146)` → `Action`. */
-export function parseGenres(html: string): ComicGenre[] {
-  const $ = load(html);
-  const seen = new Map<string, ComicGenre>();
-  $('select[name="genre"] option').each((_, el) => {
-    const slug = text($(el).attr("value"));
-    const name = text($(el).text().replace(/\s*\([\d.,]+\)\s*$/, ""));
-    if (!slug || !name || seen.has(slug) || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(slug)) return;
-    seen.set(slug, { name, slug, icon: null });
-  });
-  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, "id"));
-}
-
-/** Rows of the first `table.inftable`, keyed by label without the colon. */
-function infoTable($: CheerioAPI): Map<string, Cheerio<AnyNode>> {
-  const rows = new Map<string, Cheerio<AnyNode>>();
-  $("table.inftable")
-    .first()
-    .find("tr")
-    .each((_, tr) => {
-      const cells = $(tr).find("td");
-      const key = cells.first().text().replace(/:\s*$/, "").trim().toLowerCase();
-      if (key) rows.set(key, cells.eq(1));
-    });
-  return rows;
-}
-
-export function parseDetail(html: string, baseUrl: string, slug: string): ComicDetail | null {
-  const $ = load(html);
-  const info = infoTable($);
-  const title = text($("#Judul h1 span[itemprop=name]").first().text()) ?? text(info.get("judul")?.text());
-  if (!title) return null;
-
-  const genres = (info.get("genre")?.find("a").toArray() ?? [])
-    .map((a) => {
-      const genreSlug = $(a).attr("href")?.match(/\/genre\/([^/]+)/)?.[1] ?? null;
-      const name = text($(a).text());
-      return genreSlug && name ? { name, slug: genreSlug, icon: null } : null;
-    })
-    .filter(isPresent);
-
-  const chapters = $("#daftarChapter tr[itemprop=itemListElement]")
-    .toArray()
-    .map((tr) =>
-      chapterRef(
-        $(tr).find("td.judulseries a").first(),
-        isoDate(text($(tr).find("td.tanggalseries").text())),
-      ),
-    )
-    .filter(isPresent);
-  // Upstream order is newest-first; keep it, but make it deterministic.
-  chapters.sort((a, b) => (b.chapter_number ?? 0) - (a.chapter_number ?? 0));
-
+/** Catalogue and search pages share one shape. */
+export function parseListing(data: KomikuData): ComicListPage {
+  const listing = data.listing ?? data.result;
+  const comics = summaries(listing?.items);
   return {
-    title,
-    slug,
-    poster: absolute($("#Informasi .ims img").first().attr("src"), baseUrl),
-    type: text(info.get("tipe")?.text()),
-    status: text(info.get("status")?.text()),
-    // "Rating" on Komiku is an age rating ("13+"), not a score.
-    rating: null,
-    release_year: null,
-    views_count: null,
-    synopsis: text($("p.desc").first().text()),
-    genres,
-    latest_chapter: chapters[0] ?? null,
-    author: text(info.get("author")?.text()),
-    artist: null,
-    rank: null,
-    total_raters: null,
-    chapters,
-    first_chapter: chapters.at(-1) ?? null,
-    related: [],
+    comics,
+    total: num(listing?.total) ?? comics.length,
+    perPage: num(listing?.per_page) || 24,
   };
 }
 
 /**
- * The reader page. Only `img.klazy` are pages — the first, class-less image is
- * a site promo. `prev` / `next` come from the caller, which already holds the
- * full chapter list from the detail page.
+ * The catalogue's genre filter is the full genre list. Some names appear twice
+ * (`horror`, `horror-2`); keep the plain slug, which holds most of the titles.
  */
-export function parseChapterImages(html: string, baseUrl: string): { title: string | null; images: string[] } {
-  const $ = load(html);
-  const images = $("#Baca_Komik img.klazy")
-    .toArray()
-    .map((el, index) => ({
-      src: absolute($(el).attr("src") ?? $(el).attr("data-src"), baseUrl),
-      order: num($(el).attr("id")) ?? index,
-    }))
-    .filter((image): image is { src: string; order: number } => image.src !== null)
-    .sort((a, b) => a.order - b.order)
-    .map((image) => image.src);
+export function parseGenres(data: KomikuData): ComicGenre[] {
+  return genresFrom(data.listing?.filters?.genres)
+    .sort((a, b) => a.name.localeCompare(b.name, "id") || a.slug.length - b.slug.length)
+    .filter((genre, index, all) => genre.name !== all[index - 1]?.name);
+}
 
-  return { title: text($("#Judul h1").first().text()), images };
+/** `allChapters` replaces the page's own list, which stops at the newest 60. */
+export function parseDetail(data: KomikuData, allChapters = data.chapters): ComicDetail | null {
+  const comic = data.comic && summary(data.comic);
+  if (!comic?.slug) return null;
+  const { slug } = comic;
+
+  const chapters = (allChapters ?? [])
+    .map((chapter) => chapterRef(chapter, slug))
+    .filter(isPresent)
+    .sort((a, b) => b.chapter_number! - a.chapter_number!);
+
+  return {
+    ...comic,
+    latest_chapter: chapters[0] ?? null,
+    author: null,
+    artist: null,
+    rank: null,
+    total_raters: null,
+    chapters,
+    first_chapter: chapterRef(data.comic?.first_chapter, slug) ?? chapters.at(-1) ?? null,
+    related: [],
+  };
+}
+
+/** Page images, already in reading order. Locked chapters carry none. */
+export function parseChapterImages(data: KomikuData): string[] {
+  return (data.pages?.pages ?? []).map((page) => url(page.src)).filter(isPresent);
 }
 
 /** Assemble the reader payload from the detail page and the chapter's own page. */
 export function buildChapter(
   detail: ComicDetail,
   ref: ComicChapterRef,
-  page: { title: string | null; images: string[] },
+  images: string[],
 ): ComicChapter | null {
-  if (!page.images.length) return null;
+  if (!images.length) return null;
   const index = detail.chapters.indexOf(ref);
   return {
     comic: { title: detail.title, slug: detail.slug, poster: detail.poster },
-    title: page.title ?? ref.title,
+    title: ref.title,
     slug: ref.slug,
     chapter_number: ref.chapter_number,
     released_at: ref.released_at,
-    images: page.images,
+    images,
     // Chapters are newest-first, so the older chapter sits after this one.
     prev: detail.chapters[index + 1] ?? null,
     next: index > 0 ? detail.chapters[index - 1] : null,
@@ -309,6 +249,6 @@ export function buildChapter(
   };
 }
 
-function isPresent<T>(value: T | null): value is T {
-  return value !== null;
+function isPresent<T>(value: T | null | undefined): value is T {
+  return value !== null && value !== undefined;
 }

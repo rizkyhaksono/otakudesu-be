@@ -19,6 +19,21 @@ export const chapterNumberSchema = z.coerce.number().min(0).max(100_000);
 
 export const tmdbIdSchema = z.coerce.number().int().min(1).max(100_000_000);
 
+/**
+ * One or more genres in a single param: `action,comedy`. Sorted and without
+ * repeats, so every order of the same choice shares one cache entry. The limit
+ * bounds the anime fan-out, which is one upstream request per genre.
+ */
+const genreList = <T>(item: z.ZodType<T>) =>
+  z
+    .string()
+    .transform((value): unknown[] => [...new Set(value.split(",").map((entry) => entry.trim()))].sort())
+    .pipe(z.array(item).max(5));
+
+export const genreSlugsSchema = genreList(slugSchema);
+
+export const genreIdsSchema = genreList(tmdbIdSchema);
+
 export const seasonSchema = z.coerce.number().int().min(0).max(1_000);
 
 export const episodeSchema = z.coerce.number().int().min(0).max(100_000);

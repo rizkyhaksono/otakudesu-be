@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { ValidationError } from "@/lib/shared/errors";
 import { assertSlug } from "@/lib/shared/env";
-import { chapterNumberSchema, pageSchema, parse, slugSchema } from "@/lib/shared/validate";
+import {
+  chapterNumberSchema,
+  genreIdsSchema,
+  genreSlugsSchema,
+  pageSchema,
+  parse,
+  slugSchema,
+} from "@/lib/shared/validate";
 
 describe("assertSlug", () => {
   test("rejects traversal and separators", () => {
@@ -31,5 +38,20 @@ describe("param schemas", () => {
 
   test("slug schema mirrors assertSlug", () => {
     expect(() => parse(slugSchema, "../x", "slug")).toThrow(ValidationError);
+  });
+});
+
+describe("genre lists", () => {
+  test("one genre or several, in a stable order without repeats", () => {
+    expect(parse(genreSlugsSchema, "action", "genre")).toEqual(["action"]);
+    expect(parse(genreSlugsSchema, "comedy, action,comedy", "genre")).toEqual(["action", "comedy"]);
+    expect(parse(genreIdsSchema, "28,12", "genre")).toEqual([12, 28]);
+  });
+
+  test("rejects bad entries and more than the limit", () => {
+    for (const value of ["", "action,", "../etc", "a,b,c,d,e,f"]) {
+      expect(() => parse(genreSlugsSchema, value, "genre")).toThrow("Invalid genre");
+    }
+    expect(() => parse(genreIdsSchema, "28,x", "genre")).toThrow("Invalid genre");
   });
 });

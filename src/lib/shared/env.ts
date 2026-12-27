@@ -40,14 +40,9 @@ export function getAnimeBaseUrl(): string {
   return readUrl(["ANIME_BASE_URL", "BASEURL"], "anime source");
 }
 
-/** Upstream comic origin (Komiku): home, detail and reader pages. */
+/** Upstream comic origin (Komiku). */
 export function getComicBaseUrl(): string {
-  return readUrl(["COMIC_BASE_URL"], "comic source", "https://komiku.org");
-}
-
-/** Komiku's htmx fragment host, which serves the catalogue, genre and search listings. */
-export function getComicListUrl(): string {
-  return readUrl(["COMIC_LIST_URL"], "comic listings", "https://api.komiku.org");
+  return readUrl(["COMIC_BASE_URL"], "comic source", "https://komiku.to");
 }
 
 /** iptv-org API root serving channels.json / streams.json / logos.json. */

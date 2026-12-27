@@ -1,6 +1,6 @@
 import comicBrowse from "@/utils/comic/browse";
 import { apiHandler } from "@/lib/shared/apiHandler";
-import { keywordSchema, pageSchema, parse, slugSchema } from "@/lib/shared/validate";
+import { genreSlugsSchema, keywordSchema, pageSchema, parse } from "@/lib/shared/validate";
 
 const TYPES = ["Manga", "Manhwa", "Manhua"];
 const SORTS = ["latest", "popular"];
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     () => {
       const page = parse(pageSchema, params.get("page") ?? 1, "page");
       const rawGenre = params.get("genre");
-      const genre = rawGenre ? parse(slugSchema, rawGenre, "genre") : undefined;
+      const genres = rawGenre ? parse(genreSlugsSchema, rawGenre, "genre") : undefined;
       const search = rawSearch ? parse(keywordSchema, rawSearch, "query") : undefined;
 
       // Allowlisted rather than passed through: these go straight into an
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       const rawSort = params.get("sort");
       const sort = SORTS.includes(rawSort ?? "") ? rawSort! : undefined;
 
-      return comicBrowse({ page, genre, search, type, sort });
+      return comicBrowse({ page, genres, search, type, sort });
     },
     { sMaxAge: rawSearch ? 300 : 1800 },
   );

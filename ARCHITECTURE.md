@@ -21,23 +21,30 @@ fixture with no setup.
 Inherited from the original service and still healthy. Cheerio selectors are inherently fragile, so
 `bun run test:live` exists to detect breakage before users report it.
 
-### Comic — Komiku, scraped HTML
+### Comic — Komiku, page data JSON
 
 The previous comic source (Kiryuu ID, a Laravel + Inertia app whose `data-page` JSON was parsed
 instead of markup) went behind a Cloudflare **managed challenge** on `kiryuuid.net` and on its new
-domain `v7.kiryuu.to` — the same wall that got idlix dropped. Komiku serves plain HTML with no
-challenge, so it is scraped with cheerio like the anime source (`src/lib/comic/komiku.ts`).
+domain `v7.kiryuu.to` — the same wall that got idlix dropped. Komiku has no challenge.
 
-Two hosts are involved. `komiku.org` serves the home page, detail pages and the reader;
-`api.komiku.org` (`COMIC_LIST_URL`) serves the catalogue, genre and search listings as bare HTML
-fragments, which the site itself loads over htmx. Listings are ten titles per page with no total
-count, so `last_page` is one page of look-ahead, not a real total.
+In December 2026 Komiku moved from a WordPress theme on `komiku.org` to a SvelteKit app on
+`komiku.to`, which broke every HTML selector at once. SvelteKit serves the data behind each page at
+`<page>/__data.json`, so the service reads that instead of the markup
+(`src/lib/comic/komiku.ts`). Three things to know about it:
+
+- Values are flattened into one array and refer to each other by index; `parsePage` undoes that.
+- Redirects and missing pages arrive as HTTP 200 with `type: "redirect"` or an error node.
+- Many slugs changed (`black-clover-indonesia` is now `black-clover`). `komikuPage` follows
+  Komiku's own rename redirect, so old links keep working where Komiku still knows the old slug.
+
+A detail page carries only the newest 60 chapters. The full list comes from
+`/api/comics/<slug>/chapters`, the endpoint the site itself calls, and is requested only when a
+title has more than 60; if that call fails, the newest 60 are served.
 
 Chapters are addressed by `chapter_number` in the public API, but Komiku addresses them by slug
-(`/black-clover-chapter-392/`), and the slug is not derivable from the number (`…-chapter-01-1`,
-`…-chapter-79-2`). The reader resolves the number against the detail page's chapter list — complete
-in the HTML and already cached — and derives `prev` / `next` from the same list. Komiku has no
-novels; the novel endpoints return empty lists.
+(`/black-clover-chapter-392`). The reader resolves the number against the detail page's chapter
+list, already cached, and derives `prev` / `next` from the same list. Komiku has no novels; the
+novel endpoints return empty lists.
 
 ### Movie — TMDB, not a scraped streaming site
 
