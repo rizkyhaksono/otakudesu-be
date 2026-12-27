@@ -64,9 +64,10 @@ src/lib/shared/…            http · env · errors · sanitize · validate · r
   the reader resolves that to Komiku's chapter slug through the detail page's chapter list, and
   takes `prev`/`next` from the same list. No novels — those endpoints return empty lists. Kiryuu
   was dropped: `kiryuuid.net` and its new domain sit behind a Cloudflare managed challenge.
-- **Movie** uses TMDB for metadata plus a registry of embed providers keyed by TMDB id
-  (`src/lib/movie/providers.ts`) — pure URL construction, no scraping. idlix was dropped: the
-  domain is gone and every mirror sits behind a Cloudflare managed challenge.
+- **Movie** uses TMDB for metadata, trailers and the official services in Indonesia (`watch`),
+  plus a registry of embed providers keyed by TMDB id (`src/lib/movie/providers.ts`) — pure URL
+  construction, no scraping. The site shows only `watch` and the trailer, not the embeds. idlix was
+  dropped: the domain is gone and every mirror sits behind a Cloudflare managed challenge.
 - **Live TV** reads the iptv-org JSON index, memoised for six hours. A background pass probes each
   stream and hides channels whose streams are all dead.
 - **Radio** mirrors the live TV design: a memoised public index, `lastcheckok` from the upstream

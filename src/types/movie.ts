@@ -34,6 +34,15 @@ export type MovieEpisode = {
   runtime: number | null;
 };
 
+export type WatchOffer = "subscription" | "free" | "ads" | "rent" | "buy";
+
+export type WatchProvider = {
+  id: number;
+  name: string;
+  logo: string | null;
+  offers: WatchOffer[];
+};
+
 export type MovieDetail = MovieSummary & {
   tagline: string | null;
   status: string | null;
@@ -43,6 +52,8 @@ export type MovieDetail = MovieSummary & {
   director: string | null;
   cast: { name: string; character: string | null; profile: string | null }[];
   trailer: string | null;
+  /** Official services in Indonesia. TMDB has one watch page per title, not a link per service. */
+  watch: { link: string | null; providers: WatchProvider[] };
   homepage: string | null;
   imdb_id: string | null;
   seasons: MovieSeasonRef[];

@@ -1,0 +1,75 @@
+{
+  "id": 27205,
+  "title": "Inception",
+  "videos": {
+    "results": [
+      {
+        "site": "YouTube",
+        "type": "Trailer",
+        "official": false,
+        "key": "cdx31ak4KbQ",
+        "name": "35mm Theatrical Trailer #3"
+      },
+      {
+        "site": "YouTube",
+        "type": "Trailer",
+        "official": true,
+        "key": "JE9z-gy4De4",
+        "name": "Official New UK Trailer"
+      },
+      {
+        "site": "YouTube",
+        "type": "Trailer",
+        "official": true,
+        "key": "Jvurpf91omw",
+        "name": "Official Trailer"
+      }
+    ]
+  },
+  "watch/providers": {
+    "results": {
+      "ID": {
+        "link": "https://www.themoviedb.org/movie/27205-inception/watch?locale=ID",
+        "buy": [
+          {
+            "logo_path": "/r2TvTKOnkn3zNco2GsmR1IcvUdK.png",
+            "provider_id": 2,
+            "provider_name": "Apple TV Store",
+            "display_priority": 9
+          }
+        ],
+        "flatrate": [
+          {
+            "logo_path": "/gkBLKY6aHLKHmlyUlZW21l6hW4X.png",
+            "provider_id": 8,
+            "provider_name": "Netflix",
+            "display_priority": 0
+          },
+          {
+            "logo_path": "/AhvU62mfEAZSKVj1dLpySZuQryT.png",
+            "provider_id": 159,
+            "provider_name": "Catchplay",
+            "display_priority": 10
+          }
+        ],
+        "rent": [
+          {
+            "logo_path": "/r2TvTKOnkn3zNco2GsmR1IcvUdK.png",
+            "provider_id": 2,
+            "provider_name": "Apple TV Store",
+            "display_priority": 9
+          },
+          {
+            "logo_path": "/AhvU62mfEAZSKVj1dLpySZuQryT.png",
+            "provider_id": 159,
+            "provider_name": "Catchplay",
+            "display_priority": 10
+          }
+        ]
+      },
+      "US": {
+        "link": "https://www.themoviedb.org/movie/27205-inception/watch?locale=US"
+      }
+    }
+  }
+}

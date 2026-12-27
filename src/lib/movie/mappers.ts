@@ -6,6 +6,8 @@ import type {
   MovieEpisode,
   MovieSeasonRef,
   MovieSummary,
+  WatchOffer,
+  WatchProvider,
 } from "@/types/movie";
 
 type Raw = Record<string, unknown>;
@@ -81,6 +83,36 @@ export function mapEpisode(raw: unknown): MovieEpisode | null {
   };
 }
 
+const WATCH_REGION = "ID";
+
+/** TMDB's list name for each offer, in the order they are shown. */
+const WATCH_OFFERS: [string, WatchOffer][] = [
+  ["flatrate", "subscription"],
+  ["free", "free"],
+  ["ads", "ads"],
+  ["rent", "rent"],
+  ["buy", "buy"],
+];
+
+/** TMDB repeats a service under every offer type; merge those into one entry. */
+function mapWatch(raw: unknown): MovieDetail["watch"] {
+  const region = asRecord(asRecord(asRecord(raw).results)[WATCH_REGION]);
+  const providers = new Map<number, WatchProvider>();
+
+  for (const [list, offer] of WATCH_OFFERS) {
+    for (const entry of asArray(region[list]).map(asRecord)) {
+      const id = num(entry.provider_id);
+      const name = text(entry.provider_name);
+      if (id === null || name === null) continue;
+      const known = providers.get(id);
+      if (known) known.offers.push(offer);
+      else providers.set(id, { id, name, logo: tmdbImage(entry.logo_path, "w92"), offers: [offer] });
+    }
+  }
+
+  return { link: text(region.link), providers: [...providers.values()] };
+}
+
 export function mapDetail(raw: unknown, mediaType: MediaType): MovieDetail | null {
   const item = asRecord(raw);
   const summary = mapSummary({ ...item, media_type: mediaType }, mediaType);
@@ -90,10 +122,10 @@ export function mapDetail(raw: unknown, mediaType: MediaType): MovieDetail | nul
   const crew = asArray(credits.crew).map(asRecord);
   const director = crew.find((member) => text(member.job) === "Director");
 
-  const videos = asArray(asRecord(item.videos).results).map(asRecord);
-  const trailer = videos.find(
-    (video) => text(video.site) === "YouTube" && text(video.type) === "Trailer",
-  );
+  const trailers = asArray(asRecord(item.videos).results)
+    .map(asRecord)
+    .filter((video) => text(video.site) === "YouTube" && text(video.type) === "Trailer");
+  const trailer = trailers.find((video) => video.official === true) ?? trailers[0];
   const trailerKey = trailer ? text(trailer.key) : null;
 
   const runtime =
@@ -128,6 +160,7 @@ export function mapDetail(raw: unknown, mediaType: MediaType): MovieDetail | nul
         member.name !== null,
       ),
     trailer: trailerKey ? `https://www.youtube.com/watch?v=${trailerKey}` : null,
+    watch: mapWatch(item["watch/providers"]),
     homepage: text(item.homepage),
     imdb_id: text(item.imdb_id) ?? text(asRecord(item.external_ids).imdb_id),
     seasons: asArray(item.seasons)

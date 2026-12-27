@@ -16,7 +16,7 @@ as a single Hono server on Bun. Community-built, community-maintained, MIT licen
 | --- | --- | --- |
 | **Anime** | Otakudesu (scraped) | Ongoing / completed listings, A–Z directory, detail, episodes, batches, genres, schedule, search |
 | **Comic** | Komiku (scraped HTML) | Listings, catalogue with genre/type filters and search, detail with full chapter list, and the **reader payload** — ordered page images with prev/next |
-| **Movie & series** | [TMDB](https://www.themoviedb.org/) + embed providers | Metadata, cast, seasons, search, genres, and playable embed sources |
+| **Movie & series** | [TMDB](https://www.themoviedb.org/) + embed providers | Metadata, cast, seasons, search, genres, trailers, official services in Indonesia, and embed sources |
 | **Live TV** | [iptv-org](https://github.com/iptv-org/iptv) | Indonesian channels, categories, and a CORS-safe HLS proxy |
 | **Radio** | [radio-browser](https://www.radio-browser.info/) | Indonesian stations, tags, and an audio proxy for streams the browser cannot reach |
 | **News** | [Anime News Network](https://www.animenewsnetwork.com/) | Latest anime headlines from the public RSS feed |

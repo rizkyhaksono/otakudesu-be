@@ -158,7 +158,7 @@ const OPERATIONS: Op[] = [
   },
   {
     path: "/api/v1/movie/{id}",
-    summary: "Movie detail",
+    summary: "Movie detail, trailer and official streaming services in Indonesia",
     tag: "Movie",
     params: [{ name: "id", in: "path", required: true, description: "TMDB movie id" }],
   },
@@ -170,7 +170,7 @@ const OPERATIONS: Op[] = [
   },
   {
     path: "/api/v1/movie/tv/{id}",
-    summary: "Series detail including seasons",
+    summary: "Series detail including seasons, trailer and official streaming services in Indonesia",
     tag: "Movie",
     params: [{ name: "id", in: "path", required: true, description: "TMDB series id" }],
   },
