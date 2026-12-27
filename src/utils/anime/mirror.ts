@@ -2,6 +2,7 @@ import { load } from "cheerio";
 import { getAnimeBaseUrl } from "@/lib/shared/env";
 import { UpstreamError, ValidationError } from "@/lib/shared/errors";
 import { url as safeUrl } from "@/lib/shared/sanitize";
+import { safeFetch } from "@/lib/shared/ssrf";
 import { inspectMirror, type DirectVideo } from "@/lib/anime/directVideo";
 
 /**
@@ -51,7 +52,9 @@ function decodeToken(content: string): MirrorPayload {
 }
 
 async function ajax(baseUrl: string, body: Record<string, string | number>) {
-  const response = await fetch(`${baseUrl}/wp-admin/admin-ajax.php`, {
+  // safeFetch re-sends the POST on redirects; plain fetch turns it into a GET when the
+  // upstream 301s to a new domain, and every mirror then fails.
+  const response = await safeFetch(`${baseUrl}/wp-admin/admin-ajax.php`, {
     method: "POST",
     headers: {
       "User-Agent": UA,

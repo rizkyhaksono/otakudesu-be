@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { extractVideo } from "@/lib/anime/directVideo";
+import { afterEach, describe, expect, test } from "bun:test";
+import { extractVideo, inspectMirror } from "@/lib/anime/directVideo";
 import { titleScore } from "@/lib/anime/sources/types";
 import { fixture } from "../helpers";
 
@@ -32,6 +32,28 @@ describe("extractVideo", () => {
 
   test("returns null without a video", () => {
     expect(extractVideo("<html><iframe src=x></iframe></html>")).toBeNull();
+  });
+});
+
+describe("inspectMirror", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  // An IP literal keeps the SSRF guard off the network (no DNS lookup).
+  const inspect = (html: string) => {
+    globalThis.fetch = (async () => new Response(html)) as unknown as typeof fetch;
+    return inspectMirror("http://8.8.8.8/embed");
+  };
+
+  test("a removed video served with status 200 is not embeddable", async () => {
+    expect(await inspect(fixture("mp4upload-removed.html"))).toEqual({ embeddable: false, video: null });
+  });
+
+  test("a live player that merely mentions the error stays embeddable", async () => {
+    const html = `<title>Watch episode 2</title><script>onError("File not found or removed")</script>`;
+    expect((await inspect(html)).embeddable).toBe(true);
   });
 });
 

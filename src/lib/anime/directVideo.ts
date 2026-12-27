@@ -37,6 +37,12 @@ function embeddableFrom(headers: Headers): boolean {
 }
 
 /**
+ * Hosts such as mp4upload answer 200 for a deleted file. Only the title is checked:
+ * live players often carry "file not found" strings in their scripts.
+ */
+const REMOVED_TITLE = /<title>[^<]*\b(?:removed|deleted|not found)\b/i;
+
+/**
  * Fetch a mirror page once: can it be iframed, and does it expose a direct
  * video we can play in our own player? Unknown (network error) means
  * "embeddable, no video" so the browser still gets to try the iframe.
@@ -52,7 +58,10 @@ export async function inspectMirror(
     });
     const html = response.ok ? (await response.text()).slice(0, 512_000) : "";
     if (!response.ok) await response.body?.cancel();
-    return { embeddable: embeddableFrom(response.headers), video: extractVideo(html) };
+    return {
+      embeddable: embeddableFrom(response.headers) && !REMOVED_TITLE.test(html),
+      video: extractVideo(html),
+    };
   } catch {
     return { embeddable: true, video: null };
   }

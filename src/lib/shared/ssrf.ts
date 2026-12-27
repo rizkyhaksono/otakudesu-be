@@ -127,8 +127,9 @@ const MAX_REDIRECTS = 5;
  * `redirect: "follow"` a public host could 302 us onto the private network.
  * The returned response's `url` is the final hop, as with a followed fetch.
  *
- * shortcut: every hop re-sends `init` unchanged (fine for our GET-only callers); switch
- * 303 and POST 301/302 to GET without a body if a POST caller ever uses this.
+ * Every hop re-sends `init` unchanged, so a POST stays a POST. The mirror lookup relies
+ * on that when the upstream moves domain.
+ * shortcut: that includes 303, which should become a GET; handle it if an upstream sends one.
  * shortcut: DNS is resolved again by fetch after the check, so a rebinding host can still
  * slip through; pin the connection to the checked address if that becomes a concern.
  */
