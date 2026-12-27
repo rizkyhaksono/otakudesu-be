@@ -22,10 +22,10 @@ const OPERATIONS: Op[] = [
   { path: "/api/v1/anime/genres", summary: "All anime genres", tag: "Anime" },
   {
     path: "/api/v1/anime/genres/{slug}",
-    summary: "Anime in a genre",
+    summary: "Anime in one or more genres",
     tag: "Anime",
     params: [
-      { name: "slug", in: "path", required: true, description: "Genre slug, e.g. `action`" },
+      { name: "slug", in: "path", required: true, description: "Genre slug, or up to 5 separated by commas (`action,comedy`); a title matches when it has any of them" },
       { name: "page", in: "query", description: "Page number, defaults to 1" },
     ],
   },
@@ -112,7 +112,7 @@ const OPERATIONS: Op[] = [
     tag: "Comic",
     params: [
       { name: "page", in: "query", description: "Page number" },
-      { name: "genre", in: "query", description: "Genre slug from /comic/genres" },
+      { name: "genre", in: "query", description: "Genre slug from /comic/genres, or up to 5 separated by commas; a title matches when it has any of them" },
       { name: "type", in: "query", description: "Manga, Manhwa or Manhua" },
       { name: "sort", in: "query", description: "latest (default) or popular" },
       { name: "q", in: "query", description: "Search term; ignores the filters above" },
@@ -151,7 +151,7 @@ const OPERATIONS: Op[] = [
     summary: "Discover titles by genre",
     tag: "Movie",
     params: [
-      { name: "id", in: "path", required: true, description: "TMDB genre id" },
+      { name: "id", in: "path", required: true, description: "TMDB genre id, or up to 5 separated by commas; a title matches when it has any of them" },
       { name: "type", in: "query", description: "`movie` (default) or `tv`" },
       { name: "page", in: "query", description: "Page number" },
     ],

@@ -1,6 +1,6 @@
 import { discoverByGenre } from "@/utils/movie/genres";
 import { apiHandler } from "@/lib/shared/apiHandler";
-import { pageSchema, parse, tmdbIdSchema } from "@/lib/shared/validate";
+import { genreIdsSchema, pageSchema, parse } from "@/lib/shared/validate";
 
 export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
@@ -10,7 +10,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   return apiHandler(
     () =>
       discoverByGenre(
-        parse(tmdbIdSchema, id, "genre id"),
+        parse(genreIdsSchema, id, "genre id"),
         parse(pageSchema, params.get("page") ?? 1, "page"),
         mediaType,
       ),

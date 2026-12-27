@@ -1,6 +1,6 @@
 import movieList, { MOVIE_CATEGORIES, type MovieCategory } from "@/utils/movie/list";
 import { apiHandler } from "@/lib/shared/apiHandler";
-import { pageSchema, parse } from "@/lib/shared/validate";
+import { genreIdsSchema, pageSchema, parse } from "@/lib/shared/validate";
 import { ValidationError } from "@/lib/shared/errors";
 
 export async function GET(request: Request) {
@@ -13,6 +13,8 @@ export async function GET(request: Request) {
     }
 
     const page = parse(pageSchema, params.get("page") ?? 1, "page");
-    return movieList(category as MovieCategory, page);
+    const rawGenre = params.get("genre");
+    const genreIds = rawGenre ? parse(genreIdsSchema, rawGenre, "genre") : undefined;
+    return movieList(category as MovieCategory, page, genreIds);
   }, { sMaxAge: 3600 });
 }
