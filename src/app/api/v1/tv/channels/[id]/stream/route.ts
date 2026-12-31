@@ -68,7 +68,6 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 
     const contentType = upstream.headers.get("content-type");
     const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     };

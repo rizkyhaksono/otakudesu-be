@@ -86,21 +86,21 @@ export function isInternalRequest(request: Request, token = process.env.INTERNAL
 }
 
 /**
- * Derive a client key. Production traffic is Cloudflare -> NPM -> here.
- * Cloudflare always overwrites `cf-connecting-ip`, so a client cannot forge
- * it; the first `x-forwarded-for` entry is client-controlled and is only a
- * fallback for local/non-Cloudflare setups. Requires the service port not to
- * be reachable directly from the internet, or the header could be forged.
+ * Derive a client key. The API hostname is not proxied by Cloudflare, so traffic
+ * is client -> NPM -> here and only `x-real-ip` is trustworthy: NPM overwrites it
+ * with the peer address. A client can put anything in `cf-connecting-ip` and
+ * `x-forwarded-for`, which would give it a fresh bucket per request.
  */
 export function clientKey(request: Request): string {
-  const cf = request.headers.get("cf-connecting-ip")?.trim();
-  if (cf) return cf;
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
   return request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+/**
+ * With `INTERNAL_API_TOKEN` set (production) the API serves only our own frontend.
+ * Unset, as in local development, everything stays open.
+ */
+export function isLocked(request: Request): boolean {
+  return Boolean(process.env.INTERNAL_API_TOKEN) && !isInternalRequest(request);
 }
 
 export function rateLimitHeaders(result: RateLimitResult): Record<string, string> {

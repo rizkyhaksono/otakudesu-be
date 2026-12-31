@@ -26,6 +26,7 @@ as a single Hono server on Bun. Community-built, community-maintained, MIT licen
 Every successful response is `{ data }`. Every failure is `{ error }`. All endpoints are `GET`.
 
 **Browse the reference at `/docs`, or grab the OpenAPI 3.1 spec at `/api/openapi.json`.**
+Both are open in local development and closed in production, where `INTERNAL_API_TOKEN` is set.
 
 ## Quick start
 
@@ -58,7 +59,8 @@ Only `ANIME_BASE_URL` is strictly required. Each domain degrades independently �
 | `TV_COUNTRY` | | `ID` | ISO country filter for live TV |
 | `MOVIEBOX_API_URL` | | — | Optional extra adapter; disabled when empty |
 | `RATE_LIMIT_PER_MINUTE` | | `120` | Per-IP request budget |
-| `INTERNAL_API_TOKEN` | | — | Shared secret; requests with a matching `x-internal-token` header skip the rate limit. Set the same value on the frontend so its server-side renders are not throttled |
+| `INTERNAL_API_TOKEN` | | — | Shared secret. When set, everything except `/api`, `/api/health` and the TV/radio stream proxies needs a matching `x-internal-token` header, and `/docs` is hidden. Set the same value on the frontend. |
+| `CORS_ORIGIN` | | `*` | The only site whose browser code may read API responses. |
 | `HLS_PROXY_SECRET` | | random per process | Set this only when running multiple replicas |
 
 ## Scripts

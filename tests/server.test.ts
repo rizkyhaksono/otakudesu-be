@@ -1,11 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { __resetRateLimit } from "@/lib/shared/rateLimit";
 import server, { app, byPrecedence, routePath } from "@/server";
 
 // Every request here stays inside the process: routes either need no upstream
 // or fail validation before reaching one.
 const get = (path: string, headers: Record<string, string> = {}) =>
-  app.request(path, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
+  app.request(path, { headers: { "x-real-ip": "203.0.113.7", ...headers } });
 
 describe("server", () => {
   test("health answers without touching the rate limiter", async () => {
@@ -54,7 +54,7 @@ describe("server", () => {
   test("rate limits per client, except for the internal token", async () => {
     __resetRateLimit();
     process.env.INTERNAL_API_TOKEN = "test-token";
-    const client = { "x-forwarded-for": "198.51.100.9" };
+    const client = { "x-real-ip": "198.51.100.9" };
 
     let status = 200;
     for (let i = 0; i < 2000 && status !== 429; i++) status = (await get("/api", client)).status;
@@ -66,10 +66,42 @@ describe("server", () => {
   });
 });
 
+describe("with INTERNAL_API_TOKEN set", () => {
+  beforeEach(() => {
+    __resetRateLimit();
+    process.env.INTERNAL_API_TOKEN = "test-token";
+  });
+  afterEach(() => {
+    delete process.env.INTERNAL_API_TOKEN;
+  });
+
+  test("data needs the token, on current and legacy paths", async () => {
+    for (const path of ["/api/v1/anime/ongoing/abc", "/api/ongoing-anime/abc", "/api/openapi.json"]) {
+      expect((await get(path)).status).toBe(401);
+      expect((await get(path, { "x-internal-token": "wrong" })).status).toBe(401);
+      expect((await get(path, { "x-internal-token": "test-token" })).status).not.toBe(401);
+    }
+  });
+
+  test("monitoring and browser playback stay public", async () => {
+    expect((await get("/api")).status).toBe(200);
+    expect((await get("/api/health")).status).toBe(200);
+    for (const path of ["/api/v1/tv/channels/bad%20id!/stream", "/api/v1/radio/stations/bad%20id!/stream"]) {
+      expect((await get(path)).status).toBe(400);
+    }
+  });
+
+  test("docs are hidden", async () => {
+    for (const path of ["/", "/docs", "/vendor/scalar-standalone.js"]) {
+      expect((await get(path)).status).toBe(404);
+    }
+  });
+});
+
 describe("stream proxy rate limit", () => {
   test("a live player's polling does not hit the general 120/min budget", async () => {
     __resetRateLimit();
-    const client = { "x-forwarded-for": "198.51.100.77" };
+    const client = { "x-real-ip": "198.51.100.77" };
     // An invalid id fails validation without touching the network; the rate
     // limiter still counts it, which is all this checks.
     let limited = 0;

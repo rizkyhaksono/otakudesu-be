@@ -4,6 +4,7 @@ import {
   checkRateLimit,
   clientKey,
   isInternalRequest,
+  isLocked,
   rateLimitHeaders,
   STREAM_MAX_REQUESTS,
 } from "@/lib/shared/rateLimit";
@@ -22,7 +23,7 @@ type RouteModule = Partial<Record<"GET" | "POST", Handler>>;
 const app = new Hono();
 
 const API_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": process.env.CORS_ORIGIN || "*",
   "Access-Control-Allow-Methods": "GET,OPTIONS",
   "Access-Control-Allow-Headers": "Accept, Content-Type",
   "Access-Control-Max-Age": "86400",
@@ -71,13 +72,16 @@ for (const [source, target] of LEGACY) {
   });
 }
 
+// The visitor's browser plays these directly, so they cannot require the token.
+const STREAM_PATH = /^\/api\/v1\/(tv\/channels|radio\/stations)\/[^/]+\/stream$/;
+
 // Every upstream call fans out to a third-party site; an unthrottled client can
 // get this server's IP banned there.
 app.use("/api/*", async (c, next) => {
   if (c.req.path === "/api/health" || isInternalRequest(c.req.raw)) return next();
 
   // Stream proxies get their own, larger bucket: a live player polls constantly.
-  const isStream = /^\/api\/v1\/(tv\/channels|radio\/stations)\/[^/]+\/stream$/.test(c.req.path);
+  const isStream = STREAM_PATH.test(c.req.path);
   const key = clientKey(c.req.raw);
   const result = isStream
     ? checkRateLimit(`stream:${key}`, Date.now(), STREAM_MAX_REQUESTS)
@@ -87,6 +91,14 @@ app.use("/api/*", async (c, next) => {
     return Response.json(
       { error: "Too Many Requests" },
       { status: 429, headers: { ...headers, "Cache-Control": "no-store" } },
+    );
+  }
+
+  // `/api` stays public for the uptime monitor.
+  if (!isStream && c.req.path !== "/api" && isLocked(c.req.raw)) {
+    return Response.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { ...headers, "Cache-Control": "no-store" } },
     );
   }
 
@@ -129,6 +141,10 @@ for (const { file, path } of routes) {
     if (!handler) continue;
     app.on(method, path, (c) => handler(c.req.raw, { params: Promise.resolve(c.req.param() as Record<string, string>) }));
   }
+}
+
+for (const path of ["/", "/docs", "/vendor/*"]) {
+  app.use(path, async (c, next) => (isLocked(c.req.raw) ? c.notFound() : next()));
 }
 
 // The renderer is vendored (public/vendor): no third-party script on our own

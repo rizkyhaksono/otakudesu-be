@@ -36,25 +36,16 @@ describe("checkRateLimit", () => {
 });
 
 describe("clientKey", () => {
-  test("prefers cf-connecting-ip over a forged x-forwarded-for", () => {
-    const key = (xff: string) =>
+  test("ignores headers a client can forge", () => {
+    const key = (forged: string) =>
       clientKey(new Request("https://a.test", {
-        headers: { "cf-connecting-ip": "198.51.100.9", "x-forwarded-for": `${xff}, 198.51.100.9` },
+        headers: { "x-real-ip": "198.51.100.9", "cf-connecting-ip": forged, "x-forwarded-for": forged },
       }));
     expect(key("1.1.1.1")).toBe("198.51.100.9");
     expect(key("2.2.2.2")).toBe("198.51.100.9");
   });
 
-  test("prefers the first x-forwarded-for entry", () => {
-    const request = new Request("https://a.test", {
-      headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" },
-    });
-    expect(clientKey(request)).toBe("203.0.113.5");
-  });
-
-  test("falls back to x-real-ip then unknown", () => {
-    expect(clientKey(new Request("https://a.test", { headers: { "x-real-ip": "198.51.100.7" } })))
-      .toBe("198.51.100.7");
+  test("falls back to unknown", () => {
     expect(clientKey(new Request("https://a.test"))).toBe("unknown");
   });
 });
